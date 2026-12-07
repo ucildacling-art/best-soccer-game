@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>STRIKER KILAT — 5v5 Arcade Soccer</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #060b14;
+        color: #f1f5f9;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      .arena-shell {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+      }
+      canvas#pitch {
+        width: min(100vw, calc(100vh * 16 / 9));
+        height: auto;
+        max-height: 100vh;
+        aspect-ratio: 16 / 9;
+        border-radius: 0;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+        background: #09111e;
+        display: block;
+        touch-action: none;
+        user-select: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="arena-shell">
+      <canvas id="pitch" width="1280" height="720" aria-label="STRIKER KILAT Soccer Pitch"></canvas>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
