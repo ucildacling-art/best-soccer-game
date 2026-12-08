@@ -1,5 +1,6 @@
 import { CANVAS, MATCH_DURATIONS, PITCH, TEAMS } from './config.js';
 import { createSeededRng } from './random.js';
+import { formatPenaltyHudLabel } from './penalty.js';
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
   const radius = Math.min(r, w * 0.5, h * 0.5);
@@ -30,29 +31,53 @@ export function getUiButtons(state) {
   ];
 
   if (state.phase === 'menu') {
-    const panelW = 460;
+    const panelW = 520;
     const panelX = (CANVAS.width - panelW) * 0.5;
-    const durW = 118;
-    const gap = 14;
-    const startX = (CANVAS.width - (durW * 3 + gap * 2)) * 0.5;
-    MATCH_DURATIONS.forEach((sec, idx) => {
-      buttons.push({
-        id: `dur_${sec}`,
-        duration: sec,
-        x: startX + idx * (durW + gap),
-        y: 230,
-        w: durW,
-        h: 38,
-        label: `${sec / 60} MIN`,
-      });
+    const modeW = 224;
+    const modeGap = 16;
+    const modeStartX = (CANVAS.width - (modeW * 2 + modeGap)) * 0.5;
+
+    buttons.push({
+      id: 'mode_5v5',
+      x: modeStartX,
+      y: 178,
+      w: modeW,
+      h: 42,
+      label: 'PERTANDINGAN 5v5',
     });
     buttons.push({
+      id: 'mode_penalty',
+      x: modeStartX + modeW + modeGap,
+      y: 178,
+      w: modeW,
+      h: 42,
+      label: 'ADU PENALTI',
+    });
+
+    if (state.mode !== 'penalty') {
+      const durW = 118;
+      const gap = 14;
+      const startX = (CANVAS.width - (durW * 3 + gap * 2)) * 0.5;
+      MATCH_DURATIONS.forEach((sec, idx) => {
+        buttons.push({
+          id: `dur_${sec}`,
+          duration: sec,
+          x: startX + idx * (durW + gap),
+          y: 232,
+          w: durW,
+          h: 34,
+          label: `${sec / 60} MIN`,
+        });
+      });
+    }
+
+    buttons.push({
       id: 'kickoff',
-      x: panelX + 95,
-      y: 280,
-      w: panelW - 190,
-      h: 46,
-      label: 'KICK OFF',
+      x: panelX + 110,
+      y: 278,
+      w: panelW - 220,
+      h: 44,
+      label: state.mode === 'penalty' ? 'MULAI ADU PENALTI' : 'KICK OFF',
     });
   } else if (state.phase === 'paused') {
     const cx = CANVAS.width * 0.5;
@@ -200,7 +225,7 @@ export function createRenderer(canvas, seed = 1) {
     const boards = [
       { x: 100, text: 'STRIKER KILAT', bg: '#133b85', fg: '#ffd43b' },
       { x: 370, text: 'KILAT FC', bg: '#1b6ef3', fg: '#ffffff' },
-      { x: 640, text: '5v5 ARCADE CUP', bg: '#16243d', fg: '#74c0fc' },
+      { x: 640, text: '5v5 & ADU PENALTI', bg: '#16243d', fg: '#74c0fc' },
       { x: 910, text: 'BARA FC', bg: '#b01e1e', fg: '#ffffff' },
     ];
     for (const b of boards) {
@@ -632,12 +657,18 @@ export function createRenderer(canvas, seed = 1) {
       state.phase === 'menu'
         ? 'PRE-MATCH'
         : state.phase === 'fulltime'
-          ? 'FULL TIME'
+          ? state.mode === 'penalty'
+            ? 'PENALTY FULL TIME'
+            : 'FULL TIME'
           : state.phase === 'goal'
             ? 'GOAL!'
             : state.phase === 'paused'
               ? 'PAUSED'
-              : 'LIVE 5v5';
+              : state.mode === 'penalty'
+                ? state.penalty?.suddenDeath
+                  ? 'SUDDEN DEATH'
+                  : 'ADU PENALTI'
+                : 'LIVE 5v5';
     ctx.fillText(phaseLabel, CANVAS.width * 0.5, boardY + 39);
 
     // Bara FC badge block
@@ -679,7 +710,7 @@ export function createRenderer(canvas, seed = 1) {
     if (!active) return;
 
     ctx.save();
-    const hudW = 816;
+    const hudW = 860;
     const hudH = 34;
     const hudX = (CANVAS.width - hudW) * 0.5;
     const hudY = CANVAS.height - 38;
@@ -691,36 +722,44 @@ export function createRenderer(canvas, seed = 1) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
+    const isPenalty = state.mode === 'penalty' && state.penalty;
+    const isHomeTurn = state.penalty?.turn === 'home';
+
     // Active player label
     ctx.fillStyle = '#4dabf7';
     ctx.font = '800 13px system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`ACTIVE #${active.number}`, hudX + 14, hudY + 17);
+    const activeLabel = isPenalty
+      ? isHomeTurn
+        ? `PENENDANG #${active.number}`
+        : `KIPER #${active.number}`
+      : `ACTIVE #${active.number}`;
+    ctx.fillText(activeLabel, hudX + 14, hudY + 17);
 
     // Stamina gauge
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '700 11px system-ui, sans-serif';
-    ctx.fillText('STAMINA', hudX + 108, hudY + 17);
-    drawRoundedRect(ctx, hudX + 166, hudY + 11, 126, 12, 5);
+    ctx.fillText('STAMINA', hudX + 136, hudY + 17);
+    drawRoundedRect(ctx, hudX + 196, hudY + 11, 110, 12, 5);
     ctx.fillStyle = '#1e293b';
     ctx.fill();
     const stamRatio = Math.max(0, Math.min(1, active.stamina / 100));
     if (stamRatio > 0.01) {
-      drawRoundedRect(ctx, hudX + 166, hudY + 11, 126 * stamRatio, 12, 5);
+      drawRoundedRect(ctx, hudX + 196, hudY + 11, 110 * stamRatio, 12, 5);
       ctx.fillStyle = stamRatio > 0.35 ? '#20c997' : '#ff922b';
       ctx.fill();
     }
 
     // Power gauge
     ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('POWER', hudX + 308, hudY + 17);
-    drawRoundedRect(ctx, hudX + 356, hudY + 11, 114, 12, 5);
+    ctx.fillText('POWER', hudX + 322, hudY + 17);
+    drawRoundedRect(ctx, hudX + 370, hudY + 11, 110, 12, 5);
     ctx.fillStyle = '#1e293b';
     ctx.fill();
     const charge = Math.max(0, Math.min(1, state.shotCharge || 0));
     if (charge > 0.01) {
-      drawRoundedRect(ctx, hudX + 356, hudY + 11, 114 * charge, 12, 5);
+      drawRoundedRect(ctx, hudX + 370, hudY + 11, 110 * charge, 12, 5);
       ctx.fillStyle = charge > 0.72 ? '#ff6b6b' : '#ffd43b';
       ctx.fill();
     }
@@ -729,20 +768,181 @@ export function createRenderer(canvas, seed = 1) {
     ctx.fillStyle = '#94a3b8';
     ctx.font = '700 11px system-ui, sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText('WASD Move  ·  X Pass  ·  SPACE Shoot  ·  SHIFT Sprint', hudX + hudW - 14, hudY + 17);
+    const controlsText = isPenalty
+      ? isHomeTurn
+        ? 'Panah/Mouse Arah  ·  Tahan SPACE Tendang  ·  P Pause'
+        : 'Panah/Mouse Gerakkan Kiper  ·  P Pause'
+      : 'WASD Move  ·  X Pass  ·  SPACE Shoot  ·  SHIFT Sprint';
+    ctx.fillText(controlsText, hudX + hudW - 14, hudY + 17);
 
     ctx.restore();
   }
 
+  function drawKickDots(history, regularKicks, startX, y, alignRight = false) {
+    const count = Math.max(regularKicks, history.length);
+    const step = 18;
+    for (let i = 0; i < count; i += 1) {
+      const idx = alignRight ? count - 1 - i : i;
+      const cx = alignRight ? startX - idx * step : startX + i * step;
+      const outcome = history[i];
+      ctx.beginPath();
+      ctx.arc(cx, y, 6.5, 0, Math.PI * 2);
+      if (outcome === 'goal') {
+        ctx.fillStyle = '#20c997';
+        ctx.fill();
+        ctx.strokeStyle = '#d3f9d8';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else if (outcome === 'save' || outcome === 'miss') {
+        ctx.fillStyle = '#e03131';
+        ctx.fill();
+        ctx.strokeStyle = '#ffc9c9';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#1e293b';
+        ctx.fill();
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawPenaltyTallyBar(state) {
+    const penalty = state.penalty;
+    if (!penalty || state.mode !== 'penalty' || state.phase === 'menu') return;
+
+    ctx.save();
+    const barW = 640;
+    const barH = 30;
+    const barX = (CANVAS.width - barW) * 0.5;
+    const barY = 60;
+
+    drawRoundedRect(ctx, barX, barY, barW, barH, 8);
+    ctx.fillStyle = 'rgba(10, 17, 30, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = '#ffd43b';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    drawKickDots(penalty.history.home, penalty.regularKicks, barX + 22, barY + barH * 0.5, false);
+    drawKickDots(penalty.history.away, penalty.regularKicks, barX + barW - 22, barY + barH * 0.5, true);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 13px system-ui, sans-serif';
+    ctx.fillStyle = '#ffd43b';
+    ctx.fillText(formatPenaltyHudLabel(penalty), CANVAS.width * 0.5, barY + barH * 0.5 + 0.5);
+    ctx.restore();
+  }
+
+  function drawPenaltyFieldOverlay(state) {
+    const penalty = state.penalty;
+    if (!penalty) return;
+
+    if (penalty.phase === 'aiming') {
+      ctx.save();
+      if (penalty.turn === 'home') {
+        // Aim guide line and target reticle on right goal line
+        ctx.strokeStyle = 'rgba(255, 212, 59, 0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        ctx.moveTo(state.ball.x, state.ball.y);
+        ctx.lineTo(PITCH.right, penalty.aimY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = '#ffd43b';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(PITCH.right, penalty.aimY, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 212, 59, 0.35)';
+        ctx.fill();
+      } else {
+        const kicker = state.players.find((p) => p.id === penalty.kickerId);
+        if (kicker) {
+          const progress = Math.max(0, Math.min(1, 1 - penalty.aiWindup / 1.1));
+          drawRoundedRect(ctx, kicker.x - 22, kicker.y - 30, 44, 6, 3);
+          ctx.fillStyle = '#1e293b';
+          ctx.fill();
+          drawRoundedRect(ctx, kicker.x - 22, kicker.y - 30, 44 * progress, 6, 3);
+          ctx.fillStyle = '#ffa94d';
+          ctx.fill();
+        }
+      }
+
+      const pillW = 460;
+      const pillH = 30;
+      const pillX = (CANVAS.width - pillW) * 0.5;
+      const pillY = 122;
+      drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 8);
+      ctx.fillStyle = 'rgba(9, 16, 30, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = penalty.turn === 'home' ? '#4dabf7' : '#ffa94d';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 12px system-ui, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      const prompt =
+        penalty.turn === 'home'
+          ? 'GILIRAN KILAT FC — ARAH (PANAH/MOUSE) & TAHAN SPASI'
+          : 'GILIRAN BARA FC — GERAKKAN KIPER (PANAH/MOUSE)';
+      ctx.fillText(prompt, CANVAS.width * 0.5, pillY + pillH * 0.5);
+      ctx.restore();
+      return;
+    }
+
+    if (penalty.phase === 'result' || penalty.phase === 'finished') {
+      if (penalty.lastOutcome === 'goal') {
+        drawGoalBanner(state);
+      } else if (penalty.lastOutcome === 'save' || penalty.lastOutcome === 'miss') {
+        ctx.save();
+        const isSave = penalty.lastOutcome === 'save';
+        const bannerW = 460;
+        const bannerH = 78;
+        const bx = (CANVAS.width - bannerW) * 0.5;
+        const by = 128;
+
+        drawRoundedRect(ctx, bx, by, bannerW, bannerH, 14);
+        ctx.fillStyle = isSave ? 'rgba(13, 92, 72, 0.94)' : 'rgba(51, 65, 85, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = isSave ? '#20c997' : '#cbd5e1';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '900 32px system-ui, sans-serif';
+        ctx.fillStyle = isSave ? '#d3f9d8' : '#ffd43b';
+        ctx.fillText(isSave ? 'SAVED!' : 'MISSED!', CANVAS.width * 0.5, by + 28);
+
+        ctx.font = '800 15px system-ui, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(
+          isSave ? 'KIPER MENYELAMATKAN TENDANGAN!' : 'TENDANGAN MELESET!',
+          CANVAS.width * 0.5,
+          by + 56,
+        );
+        ctx.restore();
+      }
+    }
+  }
+
   function drawMenuOverlay(state, buttons) {
     ctx.save();
-    const w = 460;
-    const h = 216;
+    const w = 520;
+    const h = 248;
     const x = (CANVAS.width - w) * 0.5;
-    const y = 122;
+    const y = 104;
 
     drawRoundedRect(ctx, x, y, w, h, 14);
-    ctx.fillStyle = 'rgba(9, 16, 30, 0.9)';
+    ctx.fillStyle = 'rgba(9, 16, 30, 0.92)';
     ctx.fill();
     ctx.strokeStyle = '#ffd43b';
     ctx.lineWidth = 2.5;
@@ -750,20 +950,29 @@ export function createRenderer(canvas, seed = 1) {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 34px system-ui, sans-serif';
+    ctx.font = '900 32px system-ui, sans-serif';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('STRIKER KILAT', CANVAS.width * 0.5, y + 34);
+    ctx.fillText('STRIKER KILAT', CANVAS.width * 0.5, y + 30);
 
     ctx.font = '700 12px system-ui, sans-serif';
     ctx.fillStyle = '#74c0fc';
-    ctx.fillText('5v5 ARCADE SOCCER · KILAT FC vs BARA FC', CANVAS.width * 0.5, y + 62);
-
-    ctx.font = '600 11.5px system-ui, sans-serif';
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('Move: WASD / Arrows · Pass: X · Shoot: Hold SPACE · Sprint: SHIFT', CANVAS.width * 0.5, y + 86);
+    ctx.fillText('ARCADE SOCCER · KILAT FC vs BARA FC', CANVAS.width * 0.5, y + 56);
 
     for (const btn of buttons) {
-      if (btn.id.startsWith('dur_')) {
+      if (btn.id === 'mode_5v5' || btn.id === 'mode_penalty') {
+        const isSelected =
+          (btn.id === 'mode_5v5' && state.mode !== 'penalty') ||
+          (btn.id === 'mode_penalty' && state.mode === 'penalty');
+        drawRoundedRect(ctx, btn.x, btn.y, btn.w, btn.h, 9);
+        ctx.fillStyle = isSelected ? '#1b6ef3' : '#1e3358';
+        ctx.fill();
+        ctx.strokeStyle = isSelected ? '#ffd43b' : '#93c5fd';
+        ctx.lineWidth = isSelected ? 2.5 : 2;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 15px system-ui, sans-serif';
+        ctx.fillText(btn.label, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
+      } else if (btn.id.startsWith('dur_')) {
         const selected = state.selectedDuration === btn.duration;
         drawRoundedRect(ctx, btn.x, btn.y, btn.w, btn.h, 8);
         ctx.fillStyle = selected ? '#1b6ef3' : '#1e293b';
@@ -772,17 +981,37 @@ export function createRenderer(canvas, seed = 1) {
         ctx.lineWidth = selected ? 2.5 : 1.5;
         ctx.stroke();
         ctx.fillStyle = '#ffffff';
-        ctx.font = '800 14px system-ui, sans-serif';
+        ctx.font = '800 13px system-ui, sans-serif';
         ctx.fillText(btn.label, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
       } else if (btn.id === 'kickoff') {
         drawRoundedRect(ctx, btn.x, btn.y, btn.w, btn.h, 10);
         ctx.fillStyle = '#ffd43b';
         ctx.fill();
         ctx.fillStyle = '#09111e';
-        ctx.font = '900 19px system-ui, sans-serif';
+        ctx.font = '900 18px system-ui, sans-serif';
         ctx.fillText(btn.label, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5);
       }
     }
+
+    if (state.mode === 'penalty') {
+      drawRoundedRect(ctx, x + 76, 232, w - 152, 34, 8);
+      ctx.fillStyle = 'rgba(27, 110, 243, 0.2)';
+      ctx.fill();
+      ctx.strokeStyle = '#74c0fc';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '700 12px system-ui, sans-serif';
+      ctx.fillText('5 TENDANGAN · SUDDEN DEATH · GILIRAN BERGANTIAN', CANVAS.width * 0.5, 249);
+    }
+
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.fillStyle = '#cbd5e1';
+    const hint =
+      state.mode === 'penalty'
+        ? 'Arah / Kiper: Panah atau Mouse · Tendang: Tahan & Lepas SPACE'
+        : 'Move: WASD / Arrows · Pass: X · Shoot: Hold SPACE · Sprint: SHIFT';
+    ctx.fillText(hint, CANVAS.width * 0.5, y + 234);
     ctx.restore();
   }
 
@@ -809,9 +1038,10 @@ export function createRenderer(canvas, seed = 1) {
 
     const scorerName = isHome ? 'KILAT FC' : 'BARA FC';
     const num = state.lastGoalScorer ? ` #${state.lastGoalScorer}` : '';
+    const prefix = state.mode === 'penalty' ? 'ADU PENALTI · ' : '';
     ctx.font = '800 16px system-ui, sans-serif';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(`${scorerName}${num} SCORES!`, CANVAS.width * 0.5, by + 60);
+    ctx.fillText(`${prefix}${scorerName}${num} SCORES!`, CANVAS.width * 0.5, by + 60);
     ctx.restore();
   }
 
@@ -865,6 +1095,7 @@ export function createRenderer(canvas, seed = 1) {
     ctx.stroke();
 
     const { home, away } = state.score;
+    const isPenalty = state.mode === 'penalty' && state.penalty;
     const outcome = home > away ? 'KILAT FC WINS!' : home < away ? 'BARA FC WINS!' : 'MATCH DRAW!';
     const outcomeColor = home > away ? '#ffd43b' : home < away ? '#ff8787' : '#74c0fc';
 
@@ -872,7 +1103,12 @@ export function createRenderer(canvas, seed = 1) {
     ctx.textBaseline = 'middle';
     ctx.font = '800 12px system-ui, sans-serif';
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('FULL TIME WHISTLE', CANVAS.width * 0.5, y + 26);
+    const headerLabel = isPenalty
+      ? state.penalty.suddenDeath
+        ? 'ADU PENALTI · SUDDEN DEATH'
+        : 'ADU PENALTI · FULL TIME'
+      : 'FULL TIME WHISTLE';
+    ctx.fillText(headerLabel, CANVAS.width * 0.5, y + 26);
 
     ctx.font = '900 32px system-ui, sans-serif';
     ctx.fillStyle = outcomeColor;
@@ -882,15 +1118,27 @@ export function createRenderer(canvas, seed = 1) {
     ctx.fillStyle = '#ffffff';
     ctx.fillText(`${home}  -  ${away}`, CANVAS.width * 0.5, y + 104);
 
-    // Match stats summary
-    const totalPoss = Math.max(1, state.stats.homePossTime + state.stats.awayPossTime);
-    const homePoss = Math.round((state.stats.homePossTime / totalPoss) * 100);
-    const awayPoss = 100 - homePoss;
+    if (isPenalty) {
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(
+        `TENDANGAN: ${state.penalty.taken.home} - ${state.penalty.taken.away}   ·   SAVES: ${state.stats.homeSaves || 0} - ${state.stats.awaySaves || 0}`,
+        CANVAS.width * 0.5,
+        y + 144,
+      );
+      drawKickDots(state.penalty.history.home, state.penalty.regularKicks, x + 90, y + 174, false);
+      drawKickDots(state.penalty.history.away, state.penalty.regularKicks, x + w - 90, y + 174, true);
+    } else {
+      // Match stats summary
+      const totalPoss = Math.max(1, state.stats.homePossTime + state.stats.awayPossTime);
+      const homePoss = Math.round((state.stats.homePossTime / totalPoss) * 100);
+      const awayPoss = 100 - homePoss;
 
-    ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillText(`SHOTS: ${state.stats.homeShots} - ${state.stats.awayShots}   ·   PASSES: ${state.stats.homePasses} - ${state.stats.awayPasses}`, CANVAS.width * 0.5, y + 148);
-    ctx.fillText(`POSSESSION: ${homePoss}% - ${awayPoss}%`, CANVAS.width * 0.5, y + 172);
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(`SHOTS: ${state.stats.homeShots} - ${state.stats.awayShots}   ·   PASSES: ${state.stats.homePasses} - ${state.stats.awayPasses}`, CANVAS.width * 0.5, y + 148);
+      ctx.fillText(`POSSESSION: ${homePoss}% - ${awayPoss}%`, CANVAS.width * 0.5, y + 172);
+    }
 
     for (const btn of buttons) {
       if (btn.id !== 'playagain' && btn.id !== 'menu') continue;
@@ -931,8 +1179,8 @@ export function createRenderer(canvas, seed = 1) {
       drawPlayer(p, isActive, isPassTarget, isActive ? state.shotCharge : 0);
     }
 
-    drawBall(state.ball);
     drawParticles(state.particles);
+    drawBall(state.ball);
 
     if (state.phase === 'kickoff') {
       ctx.save();
@@ -953,12 +1201,15 @@ export function createRenderer(canvas, seed = 1) {
     ctx.restore();
 
     drawTopScoreboard(state, buttons);
+    drawPenaltyTallyBar(state);
     drawBottomHud(state);
 
     if (state.phase === 'menu') {
       drawMenuOverlay(state, buttons);
     } else if (state.phase === 'goal') {
       drawGoalBanner(state);
+    } else if (state.phase === 'penalty') {
+      drawPenaltyFieldOverlay(state);
     } else if (state.phase === 'paused') {
       drawPauseOverlay(buttons);
     } else if (state.phase === 'fulltime') {

@@ -1,5 +1,6 @@
 import { PITCH } from './config.js';
 import { createSeededRng } from './random.js';
+import { createPenaltyState } from './penalty.js';
 
 export function parseShotParams(search) {
   const params = new URLSearchParams(search || '');
@@ -48,6 +49,7 @@ export function applyShotPreset(state, shotName, seed = 1) {
   if (!shotName) return false;
 
   if (shotName === 'start') {
+    state.mode = '5v5';
     state.phase = 'menu';
     state.selectedDuration = 120;
     state.clock = 120;
@@ -140,6 +142,69 @@ export function applyShotPreset(state, shotName, seed = 1) {
       78,
       seed + 303,
       ['#ffd43b', '#1b6ef3', '#74c0fc', '#ffffff', '#ff922b'],
+    );
+    return true;
+  }
+
+  if (shotName === 'penalty') {
+    state.mode = 'penalty';
+    state.phase = 'penalty';
+    state.clock = 42;
+    state.score = { home: 3, away: 2 };
+    state.lastGoalTeam = 'home';
+    state.lastGoalScorer = 9;
+    state.elapsed = 42.4;
+    state.rightNetRipple = 0.92;
+    state.crowdExcitement = 1.0;
+    state.shotCharge = 0.86;
+    state.activePlayerId = 'home_4';
+
+    const penalty = createPenaltyState(seed);
+    penalty.turn = 'home';
+    penalty.round = 4;
+    penalty.scores = { home: 3, away: 2 };
+    penalty.taken = { home: 4, away: 3 };
+    penalty.history = {
+      home: ['goal', 'goal', 'save', 'goal'],
+      away: ['goal', 'save', 'goal'],
+    };
+    penalty.phase = 'result';
+    penalty.lastOutcome = 'goal';
+    penalty.lastShooterTeam = 'home';
+    penalty.shotResolved = true;
+    state.penalty = penalty;
+
+    const spotX = PITCH.right - PITCH.penaltySpotOffset;
+    setPlayerPose(state.players, 'home_4', spotX - 10, PITCH.centerY, -0.22, 92, 2.2);
+    setPlayerPose(state.players, 'away_0', PITCH.right - 20, PITCH.goalBottom - 24, Math.PI * 0.72, 86, 2.6);
+
+    setPlayerPose(state.players, 'home_0', PITCH.centerX - 28, PITCH.centerY - 120, 0, 100, 0.2);
+    setPlayerPose(state.players, 'home_1', PITCH.centerX - 28, PITCH.centerY - 40, 0, 96, 0.3);
+    setPlayerPose(state.players, 'home_2', PITCH.centerX - 28, PITCH.centerY + 40, 0, 94, 0.4);
+    setPlayerPose(state.players, 'home_3', PITCH.centerX - 28, PITCH.centerY + 120, 0, 95, 0.3);
+
+    setPlayerPose(state.players, 'away_1', PITCH.centerX + 28, PITCH.centerY - 120, 0, 90, 0.2);
+    setPlayerPose(state.players, 'away_2', PITCH.centerX + 28, PITCH.centerY - 40, 0, 88, 0.3);
+    setPlayerPose(state.players, 'away_3', PITCH.centerX + 28, PITCH.centerY + 40, 0, 91, 0.2);
+    setPlayerPose(state.players, 'away_4', PITCH.centerX + 28, PITCH.centerY + 120, 0, 89, 0.4);
+
+    state.ball.x = PITCH.right + 28;
+    state.ball.y = PITCH.goalTop + 34;
+    state.ball.z = 18;
+    state.ball.spin = 2.1;
+    state.ball.trail = [
+      { x: PITCH.right + 10, y: PITCH.goalTop + 38, z: 20 },
+      { x: PITCH.right - 14, y: PITCH.goalTop + 44, z: 22 },
+      { x: PITCH.right - 40, y: PITCH.goalTop + 52, z: 18 },
+      { x: PITCH.right - 68, y: PITCH.goalTop + 60, z: 12 },
+      { x: spotX + 18, y: PITCH.centerY - 6, z: 4 },
+    ];
+    state.particles = makeConfetti(
+      PITCH.right - 8,
+      PITCH.centerY + 12,
+      68,
+      seed + 505,
+      ['#ffd43b', '#1b6ef3', '#74c0fc', '#ffffff', '#20c997'],
     );
     return true;
   }
